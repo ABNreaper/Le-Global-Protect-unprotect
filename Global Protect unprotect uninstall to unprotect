@@ -1,0 +1,32 @@
+# Run PowerShell as Administrator
+
+# Define registry paths for 32-bit and 64-bit applications
+$RegistryPaths = @(
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+)
+
+# Search for GlobalProtect in installed programs
+$GPApp = Get-ItemProperty -Path $RegistryPaths -ErrorAction SilentlyContinue | 
+         Where-Object { $_.DisplayName -like "*GlobalProtect*" }
+
+if ($null -eq $GPApp) {
+    Write-Output "GlobalProtect was not found on this machine."
+    exit
+}
+
+foreach ($App in $GPApp) {
+    Write-Output "Found: $($App.DisplayName) (Version: $($App.DisplayVersion))"
+    
+    # Extract the MSI Product GUID and run msiexec
+    if ($App.PSChildName -match "\{[A-F0-9-]+\}") {
+        $ProductCode = $App.PSChildName
+        Write-Output "Uninstalling GlobalProtect ($ProductCode) silently..."
+        Start-Process -FilePath "msiexec.exe" -ArgumentList "/x $ProductCode /qn /norestart" -Wait
+    }
+    else {
+        Write-Output "MSI GUID not found. Check UninstallString: $($App.UninstallString)"
+    }
+}
+
+Write-Output "GlobalProtect uninstallation complete. A system restart may be required to clear virtual network adapters."
